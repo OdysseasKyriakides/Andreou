@@ -149,6 +149,6 @@ The two do not fit in VRAM together → the batches call `unload()` after each m
 - Graphviz is no longer installed on this PC (only needed to redraw Petri nets; the Step 2 PNGs exist).
 
 ### To finish
-1. Push to GitHub, deploy on https://share.streamlit.io (repo, branch `main`, file `app.py`), get the URL.
-2. `python build_report.py --url <URL> --author "Name - ID"`, then export the PDF again (Word: Save as PDF).
+1. ✅ Deployed: https://homeworkap.streamlit.app (check it opens in a private window)
+2. ✅ Report rebuilt with link + name, PDF exported
 3. Read the report, rewrite in your own words where needed, submit on Moodle by 30/11.
