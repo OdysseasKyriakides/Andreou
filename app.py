@@ -3,14 +3,23 @@ BPM-GenAI digital assistant (Steps 3, 4, 5).
 
 Run locally:   python -m streamlit run app.py
 LLMs:          two local Ollama models, Gemma (bpm-gemma4) and Qwen (bpm-qwen); see llm.py
+
+When Ollama cannot be reached (e.g. the public copy on Streamlit Community Cloud), the app
+switches to "recorded" mode: it shows the saved batch runs from output/ (same code, answers,
+charts and scores) instead of calling the LLMs. Everything computed by code still runs live.
 """
 import json
+import re
+from pathlib import Path
+
+import plotly.io as pio
+import requests
 
 import pandas as pd
 import streamlit as st
 
-from assistant import EXAMPLES_STEP3, ask_log, summarize_trace
-from llm import PROVIDERS, unload
+from assistant import EXAMPLES_STEP3, ask_log, summarize_trace, trace_facts
+from llm import OLLAMA_URL, PROVIDERS, unload
 from log_data import build_cases, load_events
 from step5_fix import METHODS, changes_table, corrected_log, evaluate_fix, generate_fix
 
@@ -24,6 +33,32 @@ def get_data():
 
 
 events, cases = get_data()
+OUT = Path("output")
+
+
+@st.cache_data(ttl=60)
+def ollama_live():
+    try:
+        return requests.get(f"{OLLAMA_URL}/api/tags", timeout=2).ok
+    except requests.RequestException:
+        return False
+
+
+def md_sections(path, level):
+    """Split a results.md file into {heading: body} at the given heading level (e.g. '### ')."""
+    if not Path(path).exists():
+        return {}
+    parts = re.split(rf"^{re.escape(level)}(.+)$", Path(path).read_text(encoding="utf-8"), flags=re.M)
+    return {parts[i].strip(): parts[i + 1] for i in range(1, len(parts) - 1, 2)}
+
+
+def recorded_note():
+    st.info("**Recorded mode.** The two LLMs run locally with Ollama, which this public copy cannot reach, "
+            "so this tab shows the saved batch run (same prompts, generated code, answers and scores). "
+            "Run `python -m streamlit run app.py` on a PC with Ollama for live calls.")
+
+
+LIVE = ollama_live()
 
 # ---------------------------------------------------------------- sidebar
 with st.sidebar:
@@ -32,6 +67,10 @@ with st.sidebar:
     llms = {name: st.text_input(f"{name} model (Ollama)", cfg["default_model"])
             for name, cfg in PROVIDERS.items()}
     st.caption("Both LLMs run locally with Ollama: no API keys, no quotas.")
+    if LIVE:
+        st.success("Ollama connected: live LLM calls")
+    else:
+        st.warning("Ollama not reachable: showing recorded runs")
     st.divider()
     st.caption(f"Log: {len(events)} events, {len(cases)} cases")
 
@@ -48,16 +87,31 @@ def usage_caption(provider, r, extra=""):
 
 
 st.title("Insurance Claims - Process Assistant")
-tab3, tab4, tab5 = st.tabs(["Step 3 - Ask the log", "Step 4 - Trace summary", "Step 5 - Fix timestamps"])
+tab3, tab4, tab5, tab67 = st.tabs(["Step 3 - Ask the log", "Step 4 - Trace summary", "Step 5 - Fix timestamps",
+                                   "Steps 6-7 - Comparison"])
 
 # ---------------------------------------------------------------- Step 3
 with tab3:
     st.write("Ask a question in English. The LLM writes pandas code, the app runs it on the real log "
              "and shows the computed table and chart.")
-    example = st.selectbox("Examples", [""] + EXAMPLES_STEP3)
-    question = st.text_area("Question", value=example, height=80)
+    if not LIVE:
+        recorded_note()
+        sections = md_sections(OUT / "step3_4/results.md", "### ")
+        qs = [k for k in sections if re.match(r"Q\d+\.", k)]
+        if qs:
+            q = st.selectbox("Recorded question", qs)
+            st.markdown(sections[q], unsafe_allow_html=True)
+            n = q.split(".")[0][1:]
+            charts = [(p, OUT / f"step3_4/{p}_q{n}.json") for p in PROVIDERS]
+            charts = [(p, f) for p, f in charts if f.exists()]
+            for (p, f), col in zip(charts, columns_for(charts)):
+                with col:
+                    st.caption(f"{p} chart")
+                    st.plotly_chart(pio.from_json(f.read_text(encoding="utf-8")), width="stretch", key=f"rec_{p}")
+    example = st.selectbox("Examples", [""] + EXAMPLES_STEP3) if LIVE else ""
+    question = st.text_area("Question", value=example, height=80) if LIVE else ""
 
-    if st.button("Ask", type="primary", disabled=not question.strip()):
+    if LIVE and st.button("Ask", type="primary", disabled=not question.strip()):
         for provider, col in zip(selected, columns_for(selected)):
             with col:
                 st.subheader(provider)
@@ -93,7 +147,18 @@ with tab4:
     case = st.selectbox("Case ID", cases["case"].tolist())
     st.dataframe(events[events["case"] == case].drop(columns=["case_num"]), width="stretch", hide_index=True)
 
-    if st.button("Summarize trace", type="primary"):
+    if not LIVE:
+        recorded_note()
+        rec = md_sections(OUT / "step3_4/results.md", "### ")
+        if case in rec:
+            st.markdown(rec[case], unsafe_allow_html=True)
+        else:
+            st.caption("Recorded LLM summaries exist for: "
+                       + ", ".join(k for k in rec if k.startswith("Case_")) + ". The facts below are computed live.")
+        with st.expander("Facts the LLM receives (computed by code)", expanded=case not in rec):
+            st.code(json.dumps(trace_facts(case, events, cases), indent=1, default=str), language="json")
+
+    if LIVE and st.button("Summarize trace", type="primary"):
         facts = None
         for provider, col in zip(selected, columns_for(selected)):
             with col:
@@ -123,9 +188,20 @@ with tab5:
              "waiting time). The app runs the code on the real log and scores it: detection against the Step 1 "
              "ground truth (22 claims), and correction accuracy on copies of the log with synthetic errors "
              "whose true timestamps are known.")
-    methods = st.multiselect("Method", METHODS, default=METHODS)
+    if not LIVE:
+        recorded_note()
+        rec = md_sections(OUT / "step5/results.md", "## ")
+        for title, body in rec.items():
+            with st.expander(title, expanded=False):
+                st.markdown(body, unsafe_allow_html=True)
+                name = "_".join([title.split(" ")[0], title.rsplit(" - ", 1)[-1].strip()])
+                f = OUT / f"step5/{name}_corrected.csv"
+                if f.exists():
+                    st.download_button("Download corrected log (CSV)", f.read_bytes(), file_name=f.name,
+                                       key=f"rec_{name}")
+    methods = st.multiselect("Method", METHODS, default=METHODS) if LIVE else []
 
-    if st.button("Generate and run the correction", type="primary", disabled=not methods):
+    if LIVE and st.button("Generate and run the correction", type="primary", disabled=not methods):
         for method in methods:
             st.subheader(f"Method: {method}")
             for provider, col in zip(selected, columns_for(selected)):
@@ -172,3 +248,15 @@ with tab5:
                         st.code(r["code"], language="python")
                 if len(selected) > 1:
                     unload(llms[provider])  # two models do not fit in the GPU memory together
+
+# ---------------------------------------------------------------- Steps 6-7 (computed from the recorded runs)
+with tab67:
+    st.write("Built by `step67_tables.py` from the recorded Step 5 runs: one 2x2 table per metric "
+             "(rows = correction method, columns = LLM), then time and token cost.")
+    c6, c7 = st.columns(2)
+    for col, f in [(c6, OUT / "step6_7/step6_tables.md"), (c7, OUT / "step6_7/step7_tables.md")]:
+        with col:
+            if f.exists():
+                st.markdown(f.read_text(encoding="utf-8"))
+            else:
+                st.caption(f"{f} not built yet: run `python step67_tables.py`.")

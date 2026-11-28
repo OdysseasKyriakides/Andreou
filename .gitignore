@@ -1,3 +1,2 @@
 .streamlit/secrets.toml
 __pycache__/
-output/llm_usage.csv

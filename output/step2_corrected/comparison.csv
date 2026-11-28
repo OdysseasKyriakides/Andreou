@@ -1,0 +1,15 @@
+,alpha (Gemma_ML),heuristic (Gemma_ML),inductive (Gemma_ML),alpha (Gemma_Statistical),heuristic (Gemma_Statistical),inductive (Gemma_Statistical),alpha (Qwen_Statistical),heuristic (Qwen_Statistical),inductive (Qwen_Statistical)
+cases,100,100,100,100,100,100,100,100,100
+events,500,500,500,500,500,500,499,499,499
+variants,2,2,2,2,2,2,3,3,3
+places,7,8,7,7,8,7,7,8,7
+transitions,5,5,5,5,5,5,5,6,6
+silent_transitions,0,0,0,0,0,0,0,1,1
+arcs,12,14,12,12,14,12,13,16,14
+fitness_tbr_perc_fit_traces,100.0,93.0,100.0,100.0,93.0,100.0,0.0,93.0,100.0
+fitness_tbr_avg,1.0,0.9912,1.0,1.0,0.9912,1.0,0.9374,0.9912,1.0
+fitness_alignments,1.0,0.986,1.0,1.0,0.986,1.0,,0.9844,1.0
+precision,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.9986
+generalization,0.9,0.9,0.9,0.9,0.9,0.9,0.8999,0.7499,0.7499
+simplicity,1.0,0.8667,1.0,1.0,0.8667,1.0,0.8571,0.7778,0.8667
+sound,True,True,True,True,True,True,False,True,True

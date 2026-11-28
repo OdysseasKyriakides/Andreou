@@ -29,7 +29,7 @@ def extract_code(text):
 
 
 # harmless libraries the generated code may import (everything else stays blocked)
-ALLOWED_MODULES = {"pandas", "numpy", "sklearn", "datetime", "math", "statistics"}
+ALLOWED_MODULES = {"pandas", "numpy", "sklearn", "datetime", "math", "statistics", "plotly"}
 
 
 def _module_ok(name):
@@ -57,7 +57,7 @@ def check_code(code):
 
 def run_code(code, events, cases):
     check_code(code)
-    ns = {"__builtins__": ALLOWED_BUILTINS, "pd": pd, "np": np, "px": px,
+    ns = {"__builtins__": {**ALLOWED_BUILTINS, "__import__": safe_import}, "pd": pd, "np": np, "px": px,
           "events": events.copy(), "cases": cases.copy(), "result": None, "fig": None, "answer": ""}
     exec(code, ns)
     return ns["result"], ns["fig"], ns["answer"]

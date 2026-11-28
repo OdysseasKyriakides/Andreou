@@ -1,61 +1,55 @@
+import pandas as pd
+import numpy as np
+from datetime import timedelta
+
 # Step 1: Compute typical waiting times between consecutive activities
 valid_events = events.dropna(subset=['timestamp'])
-valid_events['next_activity'] = valid_events.groupby('case')['activity'].shift(-1)
-valid_events['waiting_time'] = (valid_events.groupby('case')['timestamp'].shift(-1) - valid_events['timestamp']).dt.total_seconds() / 60
+valid_events['next_timestamp'] = valid_events.groupby('case')['timestamp'].shift(-1)
+valid_events['waiting_time'] = valid_events['next_timestamp'] - valid_events['timestamp']
+valid_events['activity_pair'] = valid_events['activity'] + '_' + valid_events['activity'].shift(-1)
 
-# Compute median waiting times for each pair of consecutive activities
-median_waiting_times = valid_events.groupby(['activity', 'next_activity'])['waiting_time'].median().reset_index()
-median_waiting_times.columns = ['activity', 'next_activity', 'median_waiting_time']
+# Compute median waiting times for each activity pair
+median_waiting_times = valid_events.groupby('activity_pair')['waiting_time'].median().to_dict()
 
 # Step 2: Detect and correct wrong timestamps
-events['is_error'] = False
 events['timestamp_fixed'] = events['timestamp']
+events['is_error'] = False
 
-# Function to correct timestamps
-def correct_timestamps(group):
-    group = group.sort_values('position')
-    for i in range(len(group)):
-        if pd.isna(group.loc[group.index[i], 'timestamp']):
-            group.loc[group.index[i], 'is_error'] = True
-            if i == 0:
-                # First event in the case, use the next valid timestamp
-                next_timestamp = group.loc[group.index[i+1], 'timestamp']
-                group.loc[group.index[i], 'timestamp_fixed'] = next_timestamp - pd.Timedelta(minutes=median_waiting_times.loc[(median_waiting_times['activity'] == group.loc[group.index[i], 'activity']) & (median_waiting_times['next_activity'] == group.loc[group.index[i+1], 'activity']), 'median_waiting_time'].values[0])
-            elif i == len(group) - 1:
-                # Last event in the case, use the previous valid timestamp
-                prev_timestamp = group.loc[group.index[i-1], 'timestamp']
-                group.loc[group.index[i], 'timestamp_fixed'] = prev_timestamp + pd.Timedelta(minutes=median_waiting_times.loc[(median_waiting_times['activity'] == group.loc[group.index[i-1], 'activity']) & (median_waiting_times['next_activity'] == group.loc[group.index[i], 'activity']), 'median_waiting_time'].values[0])
-            else:
-                # Middle event, use the average of the previous and next valid timestamps
-                prev_timestamp = group.loc[group.index[i-1], 'timestamp']
-                next_timestamp = group.loc[group.index[i+1], 'timestamp']
-                group.loc[group.index[i], 'timestamp_fixed'] = (prev_timestamp + next_timestamp) / 2
-    return group
+for i, row in events.iterrows():
+    if pd.isna(row['timestamp']):
+        # Missing timestamp: interpolate from neighboring valid timestamps
+        prev_event = events[(events['case'] == row['case']) & (events['position'] < row['position'])].tail(1)
+        next_event = events[(events['case'] == row['case']) & (events['position'] > row['position'])].head(1)
+        
+        if not prev_event.empty and not next_event.empty:
+            prev_timestamp = prev_event['timestamp'].iloc[0]
+            next_timestamp = next_event['timestamp'].iloc[0]
+            events.at[i, 'timestamp_fixed'] = prev_timestamp + (next_timestamp - prev_timestamp) / 2
+            events.at[i, 'is_error'] = True
+    elif row['timestamp_raw'].split('T')[1].count(':') == 1:
+        # Incomplete timestamp: add missing minutes using median waiting time
+        prev_activity = events[(events['case'] == row['case']) & (events['position'] < row['position'])].tail(1)['activity'].iloc[0]
+        activity_pair = prev_activity + '_' + row['activity']
+        
+        if activity_pair in median_waiting_times:
+            median_waiting_time = median_waiting_times[activity_pair]
+            events.at[i, 'timestamp_fixed'] = row['timestamp'] + median_waiting_time
+            events.at[i, 'is_error'] = True
+    elif i > 0 and events.at[i, 'timestamp'] <= events.at[i-1, 'timestamp']:
+        # Out of order timestamp: correct to be after the previous timestamp
+        events.at[i, 'timestamp_fixed'] = events.at[i-1, 'timestamp'] + timedelta(minutes=1)
+        events.at[i, 'is_error'] = True
 
-# Apply the correction function to each case
-fixed = events.groupby('case').apply(correct_timestamps).reset_index(drop=True)
-
-# Step 3: Handle incomplete timestamps
-incomplete_mask = events['timestamp'].isna() & events['timestamp_raw'].notna()
-fixed.loc[incomplete_mask, 'timestamp_fixed'] = pd.to_datetime(events.loc[incomplete_mask, 'timestamp_raw'], errors='coerce') + pd.Timedelta(minutes=median_waiting_times.loc[(median_waiting_times['activity'] == events.loc[incomplete_mask, 'activity']) & (median_waiting_times['next_activity'] == events.loc[incomplete_mask, 'activity'].shift(1)), 'median_waiting_time'].values[0])
-fixed.loc[incomplete_mask, 'is_error'] = True
-
-# Step 4: Handle out of order timestamps
-fixed['prev_timestamp'] = fixed.groupby('case')['timestamp_fixed'].shift(1)
-out_of_order_mask = (fixed['timestamp_fixed'] <= fixed['prev_timestamp']) & ~fixed['is_error']
-fixed.loc[out_of_order_mask, 'timestamp_fixed'] = fixed.loc[out_of_order_mask, 'prev_timestamp'] + pd.Timedelta(minutes=median_waiting_times.loc[(median_waiting_times['activity'] == fixed.loc[out_of_order_mask, 'activity']) & (median_waiting_times['next_activity'] == fixed.loc[out_of_order_mask, 'activity'].shift(1)), 'median_waiting_time'].values[0])
-fixed.loc[out_of_order_mask, 'is_error'] = True
-
-# Step 5: Summary
-num_events_corrected = fixed['is_error'].sum()
-num_claims_corrected = fixed['case'].nunique()
-missing_count = fixed['timestamp'].isna().sum()
-incomplete_count = (fixed['timestamp'].isna() & fixed['timestamp_raw'].notna()).sum()
-out_of_order_count = (fixed['timestamp_fixed'] <= fixed['prev_timestamp']).sum()
+# Step 3: Summary
+fixed = events.copy()
+num_errors = fixed['is_error'].sum()
+num_claims = fixed['case_num'].nunique()
+num_missing = fixed[fixed['timestamp'].isna()]['is_error'].sum()
+num_incomplete = fixed[fixed['timestamp_raw'].str.split('T').str[1].str.count(':') == 1]['is_error'].sum()
+num_out_of_order = fixed[fixed['timestamp'] <= fixed['timestamp'].shift(1)]['is_error'].sum()
 
 answer = (
-    f"Corrected {num_events_corrected} events across {num_claims_corrected} claims. "
-    f"Missing timestamps: {missing_count}, Incomplete timestamps: {incomplete_count}, "
-    f"Out of order timestamps: {out_of_order_count}. "
-    f"Used median waiting times between consecutive activities for correction."
+    f"Corrected {num_errors} events across {num_claims} claims. "
+    f"Missing: {num_missing}, Incomplete: {num_incomplete}, Out of Order: {num_out_of_order}. "
+    f"Used median waiting times for interpolation."
 )

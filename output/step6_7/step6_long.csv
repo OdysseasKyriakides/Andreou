@@ -1,0 +1,65 @@
+metric,method,llm,value
+Code ran (valid output),Statistical,Gemma,yes
+Code ran (valid output),Statistical,Qwen,yes
+Code ran (valid output),ML,Gemma,yes
+Code ran (valid output),ML,Qwen,no
+Accuracy (real log),Statistical,Gemma,0.93
+Accuracy (real log),Statistical,Qwen,0.87
+Accuracy (real log),ML,Gemma,0.93
+Accuracy (real log),ML,Qwen,-
+Precision (real log),Statistical,Gemma,1.00
+Precision (real log),Statistical,Qwen,1.00
+Precision (real log),ML,Gemma,1.00
+Precision (real log),ML,Qwen,-
+Recall (real log),Statistical,Gemma,0.68
+Recall (real log),Statistical,Qwen,0.41
+Recall (real log),ML,Gemma,0.68
+Recall (real log),ML,Qwen,-
+F1 (real log),Statistical,Gemma,0.81
+F1 (real log),Statistical,Qwen,0.58
+F1 (real log),ML,Gemma,0.81
+F1 (real log),ML,Qwen,-
+Claims in normative order after fix,Statistical,Gemma,93%
+Claims in normative order after fix,Statistical,Qwen,92%
+Claims in normative order after fix,ML,Gemma,93%
+Claims in normative order after fix,ML,Qwen,-
+Accuracy (synthetic),Statistical,Gemma,0.99
+Accuracy (synthetic),Statistical,Qwen,0.97
+Accuracy (synthetic),ML,Gemma,0.99
+Accuracy (synthetic),ML,Qwen,-
+Precision (synthetic),Statistical,Gemma,1.00
+Precision (synthetic),Statistical,Qwen,1.00
+Precision (synthetic),ML,Gemma,1.00
+Precision (synthetic),ML,Qwen,-
+Recall (synthetic),Statistical,Gemma,0.80
+Recall (synthetic),Statistical,Qwen,0.53
+Recall (synthetic),ML,Gemma,0.80
+Recall (synthetic),ML,Qwen,-
+F1 (synthetic),Statistical,Gemma,0.89
+F1 (synthetic),Statistical,Qwen,0.69
+F1 (synthetic),ML,Gemma,0.89
+F1 (synthetic),ML,Qwen,-
+MAE of corrected timestamps (min),Statistical,Gemma,44
+MAE of corrected timestamps (min),Statistical,Qwen,42
+MAE of corrected timestamps (min),ML,Gemma,"2,160"
+MAE of corrected timestamps (min),ML,Qwen,-
+Median absolute error (min),Statistical,Gemma,36
+Median absolute error (min),Statistical,Qwen,36
+Median absolute error (min),ML,Gemma,40
+Median absolute error (min),ML,Qwen,-
+Repairs within 60 min of truth,Statistical,Gemma,64%
+Repairs within 60 min of truth,Statistical,Qwen,67%
+Repairs within 60 min of truth,ML,Gemma,60%
+Repairs within 60 min of truth,ML,Qwen,-
+Order restored (synthetic),Statistical,Gemma,85%
+Order restored (synthetic),Statistical,Qwen,89%
+Order restored (synthetic),ML,Gemma,81%
+Order restored (synthetic),ML,Qwen,-
+Hallucination rate,Statistical,Gemma,0%
+Hallucination rate,Statistical,Qwen,12%
+Hallucination rate,ML,Gemma,0%
+Hallucination rate,ML,Qwen,100%
+Retries needed,Statistical,Gemma,0
+Retries needed,Statistical,Qwen,0
+Retries needed,ML,Gemma,2
+Retries needed,ML,Qwen,3

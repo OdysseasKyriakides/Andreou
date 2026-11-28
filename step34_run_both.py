@@ -35,6 +35,7 @@ for i, q in enumerate(EXAMPLES_STEP3, 1):
                  "retries": 0, "seconds": 0, "input_tokens": 0, "output_tokens": 0}
         if r["fig"] is not None:
             r["fig"].write_html(OUT / f"{p}_q{i}.html", include_plotlyjs="cdn")
+            r["fig"].write_json(OUT / f"{p}_q{i}.json")  # drawn natively by the app in recorded mode
         table = r["result"].head(10).to_markdown(index=False) if isinstance(r["result"], pd.DataFrame) else str(r["result"])
         md += [f"**{p} ({model})** - {r['seconds']:.1f} s, {r['input_tokens']}+{r['output_tokens']} tokens"
                + (f", retries: {r['retries']}" if r["retries"] else ""),

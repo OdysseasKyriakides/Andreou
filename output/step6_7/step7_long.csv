@@ -1,0 +1,29 @@
+metric,method,llm,value
+"LLM time to write the code, all attempts (s)",Statistical,Gemma,18.2
+"LLM time to write the code, all attempts (s)",Statistical,Qwen,15.1
+"LLM time to write the code, all attempts (s)",ML,Gemma,48.1
+"LLM time to write the code, all attempts (s)",ML,Qwen,66.9
+Input tokens,Statistical,Gemma,729
+Input tokens,Statistical,Qwen,691
+Input tokens,ML,Gemma,"7,616"
+Input tokens,ML,Qwen,"8,017"
+Output tokens,Statistical,Gemma,"1,564"
+Output tokens,Statistical,Qwen,715
+Output tokens,ML,Gemma,"4,462"
+Output tokens,ML,Qwen,"3,192"
+Total tokens,Statistical,Gemma,"2,293"
+Total tokens,Statistical,Qwen,"1,406"
+Total tokens,ML,Gemma,"12,078"
+Total tokens,ML,Qwen,"11,209"
+Output speed (tokens/s),Statistical,Gemma,85.7
+Output speed (tokens/s),Statistical,Qwen,47.4
+Output speed (tokens/s),ML,Gemma,92.8
+Output speed (tokens/s),ML,Qwen,47.7
+Retries,Statistical,Gemma,0
+Retries,Statistical,Qwen,0
+Retries,ML,Gemma,2
+Retries,ML,Qwen,3
+Run time of the generated code (s),Statistical,Gemma,0.059
+Run time of the generated code (s),Statistical,Qwen,0.040
+Run time of the generated code (s),ML,Gemma,0.080
+Run time of the generated code (s),ML,Qwen,-

@@ -1,0 +1,11 @@
+time,step,provider,model,seconds,load_seconds,input_tokens,output_tokens
+2026-11-28T13:24:20,5-Statistical,Gemma,bpm-gemma4,18.44,8.18,729,1564
+2026-11-28T13:24:38,5-ML,Gemma,bpm-gemma4,17.9,0.01,789,1566
+2026-11-28T13:24:54,5-ML,Gemma,bpm-gemma4,16.16,0.01,2655,1476
+2026-11-28T13:25:09,5-ML,Gemma,bpm-gemma4,14.41,0.01,4172,1420
+2026-11-28T13:25:25,5-ML,Gemma,bpm-gemma4,15.65,0.0,5678,1521
+2026-11-28T13:25:49,5-Statistical,Qwen,bpm-qwen,15.07,7.42,691,715
+2026-11-28T13:26:06,5-ML,Qwen,bpm-qwen,16.18,0.0,749,788
+2026-11-28T13:26:22,5-ML,Qwen,bpm-qwen,16.33,0.0,1582,788
+2026-11-28T13:26:39,5-ML,Qwen,bpm-qwen,16.66,0.0,2415,792
+2026-11-28T13:26:56,5-ML,Qwen,bpm-qwen,17.6,0.01,3271,824

@@ -1,97 +1,111 @@
-# The prompt states pd, np, and the models are already available.
-# No imports are allowed.
+import pandas as pd
+import numpy as np
+from datetime import datetime
 
-# 1. Initial Setup and Error Detection
-df = events.copy()
-df['timestamp_fixed'] = df['timestamp']
-df['is_error'] = False
+# 1. Identify errors and prepare data
+# A timestamp is "wrong" if:
+# - It is NaT
+# - It is incomplete (raw string length < 19)
+# - It is out of order (current <= previous in same case)
 
-# Identify missing/incomplete (NaT or short raw strings)
-df.loc[df['timestamp'].isna(), 'is_error'] = True
+events = events.sort_values(['case', 'position'])
+events['timestamp_fixed'] = events['timestamp']
+events['is_error'] = False
 
-# Identify out of order
-# Sort to ensure we compare with the immediate predecessor in the process flow
-df = df.sort_values(['case', 'position'])
-df['prev_ts'] = df.groupby('case')['timestamp_fixed'].shift(1)
-df.loc[df['timestamp'] < df['prev_ts'], 'is_error'] = True
+# Identify "Incomplete"
+incomplete_mask = events['timestamp_raw'].notna() & (events['timestamp_raw'].str.len() < 19)
+events.loc[incomplete_mask, 'is_error'] = True
 
-# 2. Model Training
-# Valid events: not an error and has a valid waiting_min
-valid_mask = (~df['is_error']) & (df['waiting_min'].notna()) & (df['waiting_min'] >= 0)
-train_df = df[valid_mask].copy()
+# Identify "Missing"
+missing_mask = events['timestamp'].isna()
+events.loc[missing_mask, 'is_error'] = True
 
-# Feature Engineering for training
-def get_features(data_subset):
-    temp = data_subset.copy()
-    # Ensure timestamp is datetime for extraction
-    temp['timestamp'] = pd.to_datetime(temp['timestamp'])
-    temp['hour'] = temp['timestamp'].dt.hour
-    temp['weekday'] = temp['timestamp'].dt.dayofweek
-    # Use get_dummies for categorical variables
-    temp = pd.get_dummies(temp, columns=['activity', 'user'], prefix=['act', 'usr'])
-    # Drop non-predictive columns
-    drop_cols = ['timestamp', 'timestamp_raw', 'case', 'case_num', 'position', 'waiting_min', 'prev_ts']
-    existing_drop = [c for c in drop_cols if c in temp.columns]
-    return temp.drop(columns=existing_drop)
+# Identify "Out of Order"
+events['prev_ts_temp'] = events.groupby('case')['timestamp'].shift(1)
+out_of_order_mask = (events['timestamp'] <= events['prev_ts_temp']) & events['prev_ts_temp'].notna()
+events.loc[out_of_order_mask, 'is_error'] = True
 
-# Prepare training data
-train_features_df = get_features(train_df)
+# 2. Prepare Training Data
+# Valid data: not missing, not incomplete, not out of order, AND has a valid waiting_min
+valid_mask = (~events['is_error']) & events['timestamp'].notna() & events['waiting_min'].notna()
+train_df = events[valid_mask].copy()
 
-# Ensure waiting_min is preserved for y
+# Feature Engineering
+def extract_features(df):
+    df = df.copy()
+    df['timestamp'] = pd.to_datetime(df['timestamp'])
+    df['hour'] = df['timestamp'].dt.hour
+    df['weekday'] = df['timestamp'].dt.weekday
+    # One-hot encoding for activity and user
+    df = pd.get_dummies(df, columns=['activity', 'user'], prefix=['act', 'usr'])
+    return df
+
+train_df = extract_features(train_df)
+
+# Drop non-numeric/non-boolean columns for the model
+# We must ensure we only pass numeric/bool to model.fit
+features_to_drop = ['case', 'case_num', 'position', 'timestamp', 'timestamp_raw', 'waiting_min', 'prev_ts_temp', 'hour', 'weekday']
+X = train_df.drop(columns=[col for col in features_to_drop if col in train_df.columns])
+X = X.select_dtypes(include=[np.number, np.bool_])
 y = train_df['waiting_min']
-# X is everything in train_features_df except the target (which was already dropped in get_features)
-# We must ensure X contains only numeric types to avoid DTypePromotionError
-X = train_features_df.copy()
-# Ensure all columns in X are numeric (get_dummies handles most, but we double check)
-X = X.apply(pd.to_numeric, errors='coerce').fillna(0)
 
-# Train the model
-model = LinearRegression()
+# Train Model
+model = RandomForestRegressor(n_estimators=100, random_state=42)
 model.fit(X, y)
 
 # 3. Correction Logic
-# We iterate through cases to reconstruct timestamps sequentially
-for case_id, group in df.groupby('case', sort=False):
-    last_ts = None
-    
-    for idx, row in group.iterrows():
-        if row['position'] == 1:
-            # Anchor for the first event
-            if row['is_error']:
-                # If first event is missing, we use a default start of day for the claim
-                current_ts = pd.Timestamp('2026-09-13 00:00:00')
-            else:
-                current_ts = row['timestamp_fixed']
-        else:
-            if row['is_error']:
-                # Predict waiting_min using the model
-                # Create a single-row dataframe to pass to the feature extractor
-                row_df = pd.DataFrame([row])
-                row_df['timestamp'] = pd.to_datetime(row_df['timestamp'])
-                row_feat_df = get_features(row_df)
-                
-                # Align columns with the training set X
-                row_feat_df = row_feat_df.reindex(columns=X.columns, fill_value=0)
-                # Ensure numeric types for prediction
-                row_feat_df = row_feat_df.apply(pd.to_numeric, errors='coerce').fillna(0)
-                
-                pred_wait = model.predict(row_feat_df)[0]
-                # Correct timestamp: previous timestamp + predicted minutes
-                current_ts = last_ts + pd.Timedelta(minutes=max(0, pred_wait))
-                df.at[idx, 'timestamp_fixed'] = current_ts
-            else:
-                current_ts = row['timestamp_fixed']
-        
-        last_ts = current_ts
+fixed = events.copy()
+fixed['timestamp_fixed'] = fixed['timestamp']
+fixed['is_error'] = fixed['is_error']
 
-# Finalize the dataframe
-fixed = df.copy()
-# Ensure no NaT remains
-fixed['timestamp_fixed'] = fixed['timestamp_fixed'].fillna(pd.Timestamp('2026-09-13 00:00:00'))
+# Prepare prediction features for the whole set
+pred_df = fixed.copy()
+pred_df['timestamp'] = pd.to_datetime(pred_df['timestamp'])
+pred_df['hour'] = pred_df['timestamp'].dt.hour.fillna(0).astype(int)
+pred_df['weekday'] = pred_df['timestamp'].dt.weekday.fillna(0).astype(int)
+pred_df = pd.get_dummies(pred_df, columns=['activity', 'user'], prefix=['act', 'usr'])
+
+# Align dummy columns with training set
+for col in X.columns:
+    if col not in pred_df.columns:
+        pred_df[col] = 0
+
+X_predict = pred_df[X.columns]
+preds = model.predict(X_predict)
+
+# Clip predictions to the range of valid waiting_min
+min_wait = train_df['waiting_min'].min()
+max_wait = train_df['waiting_min'].max()
+preds = np.clip(preds, min_wait, max_wait)
+
+# Reconstruct timestamps
+last_valid_ts = {}
+for i, row in fixed.iterrows():
+    case_id = row['case']
+    if case_id not in last_valid_ts:
+        if pd.notna(row['timestamp']):
+            last_valid_ts[case_id] = row['timestamp']
+        else:
+            # Fallback for first event if missing: use a base date
+            last_valid_ts[case_id] = pd.Timestamp(year=2026, month=9, day=13, hour=0, minute=0)
+    
+    if row['is_error']:
+        new_ts = last_valid_ts[case_id] + pd.Timedelta(minutes=preds[i])
+        fixed.at[i, 'timestamp_fixed'] = new_ts
+        last_valid_ts[case_id] = new_ts
+    else:
+        fixed.at[i, 'timestamp_fixed'] = row['timestamp']
+        last_valid_ts[case_id] = row['timestamp']
+
+# Final cleanup
+fixed = fixed.drop(columns=['prev_ts_temp'])
+fixed['timestamp_fixed'] = pd.to_datetime(fixed['timestamp_fixed'])
 
 # Statistics
-total_corrected = fixed['is_error'].sum()
-# Count unique cases that had at least one error
-claims_with_errors = fixed[fixed['is_error']]['case'].nunique()
+missing_count = (events['is_error'] & events['timestamp'].isna()).sum()
+incomplete_count = (events['is_error'] & ~events['timestamp'].isna() & (events['timestamp_raw'].str.len() < 19)).sum()
+out_of_order_count = (events['is_error'] & events['timestamp'].notna() & (events['timestamp'] <= events['prev_ts_temp'])).sum()
+total_corrected = events['is_error'].sum()
+claims_corrected = fixed[fixed['is_error']].groupby('case').ngroups
 
-answer = f"Corrected {total_corrected} events across {claims_with_errors} claims. Model: LinearRegression. Features: activity, user, cost, hour, weekday."
+answer = f"Corrected {total_corrected} events across {claims_corrected} claims. Errors: Missing={missing_count}, Incomplete={incomplete_count}, Out of Order={out_of_order_count}. Model: RandomForestRegressor. Features: act_*, usr_*, cost, hour, weekday."

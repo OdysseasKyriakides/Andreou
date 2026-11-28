@@ -1,65 +1,85 @@
 import pandas as pd
 import numpy as np
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import mean_squared_error
+from datetime import timedelta
 
-# Helper function to extract hour and weekday from timestamp
-def extract_features(df):
-    df['hour'] = df['timestamp'].dt.hour
-    df['weekday'] = df['timestamp'].dt.weekday
-    return df
-
-# Extract features from valid timestamps
-valid_events = events.dropna(subset=['timestamp'])
-valid_events = extract_features(valid_events)
-
-# Encode categorical features
+# Prepare the data for training the model
+valid_events = events.dropna(subset=['timestamp', 'waiting_min'])
+valid_events['hour'] = valid_events['timestamp'].dt.hour
+valid_events['weekday'] = valid_events['timestamp'].dt.weekday
 valid_events = pd.get_dummies(valid_events, columns=['activity', 'user'])
 
-# Prepare features and target
-X = valid_events.drop(columns=['timestamp', 'timestamp_raw', 'case', 'case_num', 'position', 'cost', 'waiting_min', 'is_error', 'timestamp_fixed'])
+# Features and target
+X = valid_events[['hour', 'weekday', 'cost'] + [col for col in valid_events.columns if 'activity_' in col or 'user_' in col]]
 y = valid_events['waiting_min']
 
-# Train a RandomForestRegressor model
+# Split the data
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+# Train the model
 model = RandomForestRegressor(random_state=42)
-model.fit(X, y)
+model.fit(X_train, y_train)
 
-# Function to predict waiting time and correct timestamps
-def correct_timestamps(df):
-    df = extract_features(df)
-    df = pd.get_dummies(df, columns=['activity', 'user'])
-    
-    # Fill missing features with 0 for prediction
-    missing_features = set(X.columns) - set(df.columns)
-    for feature in missing_features:
-        df[feature] = 0
-    
-    # Predict waiting time
-    df['predicted_waiting_min'] = model.predict(df[X.columns])
-    
-    # Correct timestamps
-    df['timestamp_fixed'] = df['timestamp'].copy()
-    for case in df['case'].unique():
-        case_df = df[df['case'] == case].sort_values('position')
-        for i in range(1, len(case_df)):
-            if pd.isna(case_df.iloc[i]['timestamp']):
-                case_df.iloc[i, case_df.columns.get_loc('timestamp_fixed')] = case_df.iloc[i-1]['timestamp'] + pd.Timedelta(minutes=case_df.iloc[i]['predicted_waiting_min'])
-    
-    # Mark errors
-    df['is_error'] = df['timestamp'] != df['timestamp_fixed']
-    
-    return df
+# Evaluate the model
+y_pred = model.predict(X_test)
+mse = mean_squared_error(y_test, y_pred)
+print(f'Model Mean Squared Error: {mse}')
 
-# Apply timestamp correction
-fixed = correct_timestamps(events)
+# Correct the timestamps
+events['hour'] = events['timestamp'].dt.hour.fillna(0).astype(int)
+events['weekday'] = events['timestamp'].dt.weekday.fillna(0).astype(int)
+events = pd.get_dummies(events, columns=['activity', 'user'])
+
+# Ensure all dummy columns are present in X_all
+all_columns = X.columns
+for col in all_columns:
+    if col not in events.columns:
+        events[col] = 0
+
+# Reorder columns to match the order used during training
+events = events[all_columns]
+
+# Predict waiting times for all events
+X_all = events[all_columns]
+predicted_waiting = model.predict(X_all)
+
+# Initialize new columns
+events['is_error'] = False
+events['timestamp_fixed'] = events['timestamp']
+
+# Correct timestamps
+for case in events['case'].unique():
+    case_events = events[events['case'] == case].sort_values('position')
+    valid_timestamps = case_events[case_events['timestamp'].notna()]['timestamp'].tolist()
+    for i, row in case_events.iterrows():
+        if pd.isna(row['timestamp']):
+            events.at[row.name, 'is_error'] = True
+            if valid_timestamps:
+                last_valid_timestamp = valid_timestamps[-1]
+                predicted_wait = predicted_waiting[i]
+                new_timestamp = last_valid_timestamp + timedelta(minutes=predicted_wait)
+                events.at[row.name, 'timestamp_fixed'] = new_timestamp
+            else:
+                # If no valid timestamp in the case, set to the first event's timestamp
+                first_timestamp = case_events.iloc[0]['timestamp']
+                events.at[row.name, 'timestamp_fixed'] = first_timestamp
+        else:
+            valid_timestamps.append(row['timestamp'])
 
 # Summary
-num_errors = fixed['is_error'].sum()
-num_claims_corrected = fixed['case'].nunique()
-num_missing = fixed[fixed['timestamp'].isna()]['is_error'].sum()
-num_incomplete = fixed[fixed['timestamp_raw'].str.contains(r'\d{4}-\d{2}-\d{2}T\d{2}$')]['is_error'].sum()
-num_out_of_order = fixed[fixed['waiting_min'] < 0]['is_error'].sum()
+num_errors = events['is_error'].sum()
+num_corrected_claims = events[events['is_error']].drop_duplicates(subset='case').shape[0]
+num_missing = events[events['timestamp'].isna()]['is_error'].sum()
+num_incomplete = events[events['timestamp_raw'].str.contains(r'^\d{4}-\d{2}-\d{2}T\d{2}$', na=False)]['is_error'].sum()
+num_out_of_order = events[events['waiting_min'] < 0]['is_error'].sum()
 
 answer = (
-    f"Corrected {num_errors} events across {num_claims_corrected} claims. "
-    f"Missing timestamps: {num_missing}, Incomplete timestamps: {num_incomplete}, Out of order timestamps: {num_out_of_order}. "
-    f"Used RandomForestRegressor with features: {', '.join(X.columns)}."
+    f"Corrected {num_errors} events across {num_corrected_claims} claims. "
+    f"Missing: {num_missing}, Incomplete: {num_incomplete}, Out of Order: {num_out_of_order}. "
+    f"Used RandomForestRegressor with features: hour, weekday, cost, activity, user."
 )
+
+# Assign the result
+fixed = events.copy()

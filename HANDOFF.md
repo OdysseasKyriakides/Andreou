@@ -1,6 +1,6 @@
 # HANDOFF - BPM-GenAI Assignment (ΜΗΥΠ 521)
 
-Last session: **2026-11-08** · Deadline: **30/11/2026** (report on Moodle + public web link to the app)
+Last session: **2026-11-28** · Deadline: **30/11/2026** (report on Moodle + public web link to the app)
 
 The assignment brief is `Εργασία ΒΡΜ 2026.pdf`. The full task plan is in `PLAN.md`.
 The rule from the brief: Steps 1-2 must be done **with code (PM4PY), not LLM answers**.
@@ -14,12 +14,12 @@ The rule from the brief: Steps 1-2 must be done **with code (PM4PY), not LLM ans
 | 0 | Setup (Python, libraries, Graphviz) | ✅ Done |
 | 1 | Find timestamp errors with code | ✅ Done + Word file |
 | 2 | Alpha / heuristic / inductive miner + comparison | ✅ Done + Word file |
-| 3 | LLM assistant GUI (questions → tables/charts) | ✅ Done. Needs a re-run with Gemma + Qwen (`step34_run_both.py`) |
-| 4 | Trace summary + enhancement | ✅ Done. Same re-run as Step 3 |
-| 5 | Fix timestamps: 2 LLMs × (statistical, ML) + short literature review | ⏳ Code + app tab done; **final batch run pending**; literature review not written |
-| 6 | 2×2 error tables (Accuracy, Precision, Recall, F1, hallucination...) | ⬜ Not started |
-| 7 | Time (s) and cost (tokens) comparison | ⬜ Not started (data is already being logged) |
-| 8 | Word/PDF report + deploy app online | ⬜ Not started |
+| 3 | LLM assistant GUI (questions → tables/charts) | ✅ Done, final run 2026-11-28 (`output/step3_4/`) |
+| 4 | Trace summary + enhancement | ✅ Done, final run 2026-11-28 |
+| 5 | Fix timestamps: 2 LLMs × (statistical, ML) + short literature review | ✅ Final run 2026-11-28 (`output/step5/`), review in the report |
+| 6 | 2×2 error tables | ✅ `step67_tables.py` → `output/step6_7/` |
+| 7 | Time (s) and cost (tokens) comparison | ✅ same script |
+| 8 | Word/PDF report + deploy app online | ✅ Report `output/BPM_GenAI_Report.docx/.pdf` (`build_report.py`). ⏳ **Deploy + put the link and name on the cover** |
 
 ---
 
@@ -130,3 +130,25 @@ The two do not fit in VRAM together → the batches call `unload()` after each m
 6. Optional: re-run Step 2 miners on the corrected logs (`output/step5/*_corrected.csv`).
 7. **Step 8**: report + public link. ⚠️ Streamlit Cloud cannot reach Ollama on this PC. Options: tunnel to this PC
    during grading, a cloud host with a GPU, or deploy a read-only version that shows the recorded results. **Decide with the user.**
+
+---
+
+## Session 2026-11-28 (final runs)
+
+- Step 5 final results (one run each, temperature 0):
+  Gemma/Statistical F1 0.81, MAE 44 min · Gemma/ML F1 0.81, MAE 2,160 min (missing first event anchored on another claim) ·
+  Qwen/Statistical F1 0.58, MAE 42 min, 1 NaT left, "100 claims" in its summary · Qwen/ML failed after 3 retries (its own KeyError).
+- Fixes to the harness (same for both LLMs, prompts unchanged): `log_data.py` loads timestamps as datetime64[ns]
+  (pandas 3.1 defaults to [us] and rejected ns values the LLM code assigned); Step 3 sandbox now allows the same
+  whitelisted imports as Step 5 (+ plotly). Earlier outputs are kept in `output/*_archive/` for reference.
+- Steps 3-4: both LLMs ran all 5 questions + 4 traces. Correctness checked by hand (table in the report):
+  Gemma 3 correct / 1 partly / 1 wrong; Qwen 3 correct / 2 wrong. All Step 4 numbers verified.
+- New: `step2_on_corrected.py` (re-mining corrected logs: 5 → 2-3 variants), `step67_tables.py`, `build_report.py`.
+- App: "recorded mode" when Ollama is unreachable (public copy shows the saved runs; charts from `output/step3_4/*.json`),
+  new tab "Steps 6-7". Tested with streamlit AppTest in both modes.
+- Graphviz is no longer installed on this PC (only needed to redraw Petri nets; the Step 2 PNGs exist).
+
+### To finish
+1. Push to GitHub, deploy on https://share.streamlit.io (repo, branch `main`, file `app.py`), get the URL.
+2. `python build_report.py --url <URL> --author "Name - ID"`, then export the PDF again (Word: Save as PDF).
+3. Read the report, rewrite in your own words where needed, submit on Moodle by 30/11.

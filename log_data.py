@@ -14,7 +14,9 @@ def load_events(csv=CSV):
     df = csv.copy() if isinstance(csv, pd.DataFrame) else pd.read_csv(csv, dtype={"CaseID": str})
     df = df.rename(columns={"CaseID": "case", "Activity": "activity", "Timestamp": "timestamp_raw",
                             "User": "user", "Cost": "cost"})
-    df["timestamp"] = pd.to_datetime(df["timestamp_raw"], format="mixed", errors="coerce")
+    # nanosecond precision (the pandas 2 default the LLMs know); pandas 3 would use microseconds and
+    # reject assigning ns-precision timestamps that generated code computes
+    df["timestamp"] = pd.to_datetime(df["timestamp_raw"], format="mixed", errors="coerce").astype("datetime64[ns]")
     df["case_num"] = df["case"].str.extract(r"(\d+)").astype(int)
     df["position"] = df.groupby("case").cumcount() + 1
     # minutes since the previous event of the same case (file order); can be negative or
