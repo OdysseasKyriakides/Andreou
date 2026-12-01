@@ -152,3 +152,10 @@ The two do not fit in VRAM together → the batches call `unload()` after each m
 1. ✅ Deployed: https://homeworkap.streamlit.app (check it opens in a private window)
 2. ✅ Report rebuilt with link + name, PDF exported
 3. Read the report, rewrite in your own words where needed, submit on Moodle by 30/11.
+
+## Session 2026-12-01
+
+- App sharing set to public on share.streamlit.io (opens without login; the `/-/login` redirect is only a cookie step).
+- `.github/workflows/keep-awake.yml`: GitHub Action opens the app with headless Chromium every 6 h and clicks
+  "Yes, get this app back up!" if it is asleep (Community Cloud sleeps apps after ~12 h without visitors).
+  Manual run tested green. **Disable it in the GitHub Actions tab after grading.**
